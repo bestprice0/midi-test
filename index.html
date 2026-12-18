@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MIDI Keyboard Test</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:16px;-webkit-user-select:none;user-select:none}
+h1{margin:0 0 4px;font-size:26px}
+.sub{color:#94a3b8;margin:0 0 12px;font-size:14px}
+.card{background:#1e293b;border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.row{display:flex;align-items:flex-start;gap:10px;padding:5px 0;font-size:16px}
+.dot{width:16px;height:16px;border-radius:50%;background:#475569;flex:none;margin-top:3px}
+.dot.ok{background:#22c55e}.dot.bad{background:#ef4444}
+.row small{display:block;color:#94a3b8;font-size:13px;word-break:break-word}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;background:#3b82f6;color:#fff;margin:0 6px 6px 0}
+button.alt{background:#334155}button.on{background:#f59e0b;color:#111}
+#msg{font-size:20px;font-weight:700;min-height:28px;margin:4px 0 8px;text-align:center}
+#wrap{position:relative}
+#lane{position:relative;height:150px;border-radius:10px 10px 0 0;background:linear-gradient(#0b1220,#16213a);overflow:hidden}
+.blk{position:absolute;border-radius:8px;background:#fbbf24;color:#111;font-weight:800;text-align:center;line-height:34px;height:34px;border:2px solid #fde68a}
+#kb{position:relative;height:190px;background:#000;border-radius:0 0 10px 10px;touch-action:none;display:flex}
+.wk{background:#fff;border:1px solid #94a3b8;border-top:0;height:100%;position:relative;border-radius:0 0 6px 6px;color:#64748b;font-size:11px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px}
+.wk.on{background:#60a5fa}.wk.next{background:#fde047;box-shadow:inset 0 0 0 3px #f59e0b}.wk.good{background:#4ade80}.wk.bad{background:#f87171}
+.bk{position:absolute;top:0;height:62%;background:#111;border-radius:0 0 5px 5px;z-index:2}
+.bk.on{background:#2563eb}.bk.next{background:#d97706}.bk.good{background:#16a34a}.bk.bad{background:#dc2626}
+#log{font:12px ui-monospace,Menlo,monospace;color:#94a3b8;white-space:pre-wrap;max-height:130px;overflow:auto}
+label{font-size:15px}
+</style></head><body>
+<h1>🎹 MIDI Keyboard Test</h1>
+<p class="sub">Separate from Sum Finder. Checks whether this browser can hear your keyboard.</p>
+
+<div class="card" id="checks"></div>
+
+<div class="card">
+ <button id="btnConn">Connect keyboard</button>
+ <button class="alt" id="btnDown">◀ Octave</button><button class="alt" id="btnUp">Octave ▶</button>
+ <label><input type="checkbox" id="snd" checked> Sound</label>
+ <div style="margin-top:6px">
+  <button class="alt on" data-song="">Free play</button>
+  <button class="alt" data-song="mary">Learn: Mary Had a Little Lamb</button>
+  <button class="alt" data-song="twinkle">Learn: Twinkle Twinkle</button>
+ </div>
+</div>
+
+<div id="msg">Press a key on your keyboard</div>
+<div id="wrap"><div id="lane"></div><div id="kb"></div></div>
+
+<div class="card" style="margin-top:12px"><b>What the keyboard sends</b> <span id="cnt" style="color:#94a3b8"></span><div id="log"></div></div>
+<p class="sub">No keyboard handy? Tap the on-screen keys, or use a laptop keyboard: A W S E D F T G Y H U J K.</p>
+
+<script>
+const $=id=>document.getElementById(id),el=(t,c)=>{const d=document.createElement(t);d.className=c;return d};
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const isBlack=n=>[1,3,6,8,10].includes(n%12);
+const nm=n=>NAMES[n%12]+(Math.floor(n/12)-1);
+
+/* ---------- checks ---------- */
+const CK=[['api','Browser can do MIDI'],['pol','Page is allowed to use MIDI'],['perm','MIDI permission granted'],['dev','Keyboard found'],['got','Notes received']];
+$('checks').innerHTML=CK.map(c=>`<div class="row"><span class="dot" id="d_${c[0]}"></span><div>${c[1]}<small id="s_${c[0]}">…</small></div></div>`).join('');
+function setC(k,ok,txt){$('d_'+k).className='dot '+(ok===true?'ok':ok===false?'bad':'');$('s_'+k).textContent=txt||''}
+const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+const pol=document.permissionsPolicy||document.featurePolicy;
+let polOk=null;try{polOk=pol&&pol.allowsFeature?pol.allowsFeature('midi'):null}catch(e){}
+if(!navigator.requestMIDIAccess){
+  setC('api',false,'No Web MIDI here. iPad Safari and Chrome can’t. Open this page in the free “MIDIWeb Browser” app instead.');
+  setC('pol',null,'');setC('perm',null,'');setC('dev',null,'');
+}else{
+  setC('api',true,'Yes');
+  setC('pol',polOk===false?false:true,polOk===false?'Blocked by the page frame (iframe policy)':(inFrame?'Inside a frame, looks allowed':'Yes'));
+}
+setC('got',null,'None yet');
+
+/* ---------- piano ---------- */
+let lo=48,span=36;const kb=$('kb'),lane=$('lane');
+function wmap(){const w=[];for(let n=lo;n<lo+span;n++)if(!isBlack(n))w.push(n);return w}
+function pos(n){const W=wmap(),w=100/W.length;
+  if(!isBlack(n)){const i=W.indexOf(n);return{l:i*w,w:w}}
+  let c=0;for(let k=lo;k<n;k++)if(!isBlack(k))c++;return{l:c*w-w*.3,w:w*.6}}
+function build(){kb.innerHTML='';const W=wmap(),w=100/W.length;
+  W.forEach(n=>{const d=el('div','wk');d.dataset.n=n;d.style.width=w+'%';if(n%12===0)d.textContent='C'+(Math.floor(n/12)-1);kb.appendChild(d)});
+  for(let n=lo;n<lo+span;n++)if(isBlack(n)){const p=pos(n),d=el('div','bk');d.dataset.n=n;d.style.left=p.l+'%';d.style.width=p.w+'%';kb.appendChild(d)}
+  paintNext()}
+const key=n=>kb.querySelector(`[data-n="${n}"]`);
+$('btnDown').onclick=()=>{lo=Math.max(24,lo-12);build()};
+$('btnUp').onclick=()=>{lo=Math.min(84,lo+12);build()};
+
+/* ---------- sound ---------- */
+let ac,voices={};
+function unlock(){try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
+addEventListener('pointerdown',unlock,{passive:true});addEventListener('keydown',unlock);
+function snd(n,v){if(!ac||ac.state!=='running'||!$('snd').checked)return;stopSnd(n);
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime,a=.28*(v/127);
+  o.type='triangle';o.frequency.value=440*Math.pow(2,(n-69)/12);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.01);g.gain.exponentialRampToValueAtTime(a*.45+1e-4,t+.4);
+  o.connect(g).connect(ac.destination);o.start();voices[n]={o,g}}
+function stopSnd(n){const x=voices[n];if(!x)return;const t=ac.currentTime;x.g.gain.cancelScheduledValues(t);x.g.gain.setTargetAtTime(0,t,.06);try{x.o.stop(t+.4)}catch(e){}delete voices[n]}
+
+/* ---------- learn mode ---------- */
+const SONGS={mary:[64,62,60,62,64,64,64,62,62,62,64,67,67,64,62,60,62,64,64,64,64,62,62,64,62,60],
+             twinkle:[60,60,67,67,69,69,67,65,65,64,64,62,62,60]};
+let song=null,si=0;
+document.querySelectorAll('[data-song]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-song]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  song=SONGS[b.dataset.song]||null;si=0;
+  if(song){const n=song[0];if(n<lo||n>=lo+span){lo=Math.max(24,Math.floor(n/12)*12-12);build()}}
+  $('msg').textContent=song?'Play the glowing key':'Press a key on your keyboard';paintNext()});
+function paintNext(){kb.querySelectorAll('.next').forEach(k=>k.classList.remove('next'));lane.innerHTML='';
+  if(!song)return;
+  if(si>=song.length){$('msg').textContent='🎉 Song complete!';return}
+  for(let i=3;i>=0;i--){const n=song[si+i];if(n==null||n<lo||n>=lo+span)continue;
+    const p=pos(n),b=el('div','blk');b.style.left=p.l+'%';b.style.width=Math.max(p.w,5)+'%';b.style.bottom=(4+i*38)+'px';b.style.opacity=1-i*.22;b.textContent=NAMES[n%12];lane.appendChild(b)}
+  const k=key(song[si]);if(k)k.classList.add('next')}
+function flash(n,c){const k=key(n);if(!k)return;k.classList.add(c);setTimeout(()=>k.classList.remove(c),260)}
+
+/* ---------- notes in/out ---------- */
+let got=0;const held=new Set();
+function noteOn(n,v,src){
+  if(n<lo||n>=lo+span){lo=Math.min(84,Math.max(24,Math.floor(n/12)*12-12));build()}
+  const k=key(n);if(k)k.classList.add('on');held.add(n);snd(n,v);
+  if(song&&si<song.length){ if(n===song[si]){flash(n,'good');si++;$('msg').textContent=si>=song.length?'🎉 Song complete!':'Nice! Next one…';paintNext()} else {flash(n,'bad');$('msg').textContent='Not that one — try the glowing key'}}
+  else if(!song)$('msg').textContent=nm(n)+(src==='midi'?'  (from your keyboard)':'');
+  if(src==='midi'){got++;setC('got',true,got+' note'+(got>1?'s':'')+' — it works!')}}
+function noteOff(n){const k=key(n);if(k)k.classList.remove('on');held.delete(n);stopSnd(n)}
+
+/* on-screen + laptop keys */
+const ptr={};
+kb.addEventListener('pointerdown',e=>{const t=e.target.closest('[data-n]');if(!t)return;const n=+t.dataset.n;ptr[e.pointerId]=n;noteOn(n,100,'screen');e.preventDefault()});
+const up=e=>{const n=ptr[e.pointerId];if(n!=null){noteOff(n);delete ptr[e.pointerId]}};
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+const KM='awsedftgyhujkolp;';const down={};
+addEventListener('keydown',e=>{const i=KM.indexOf(e.key.toLowerCase());if(i<0||e.repeat||e.metaKey||e.ctrlKey)return;const n=60+i;if(down[e.key])return;down[e.key]=n;noteOn(n,100,'screen')});
+addEventListener('keyup',e=>{const n=down[e.key];if(n!=null){noteOff(n);delete down[e.key]}});
+
+/* ---------- MIDI ---------- */
+const logLines=[];let nMsg=0,midi=null;
+function log(t){logLines.unshift(t);logLines.length=Math.min(logLines.length,12);$('log').textContent=logLines.join('\n');$('cnt').textContent='('+nMsg+' messages)'}
+function onMsg(e){const d=e.data,s=d[0];if(s===0xF8||s===0xFE)return;nMsg++;
+  const cmd=s&0xF0,ch=(s&15)+1,a=d[1],b=d[2];
+  if(cmd===0x90&&b>0){log(`ch${ch} note ON  ${nm(a)} (${a}) vel ${b}`);noteOn(a,b,'midi')}
+  else if(cmd===0x80||(cmd===0x90&&b===0)){log(`ch${ch} note OFF ${nm(a)} (${a})`);noteOff(a)}
+  else log(`ch${ch} other: ${Array.from(d).join(' ')}`)}
+function scan(){if(!midi)return;const ins=[...midi.inputs.values()];ins.forEach(i=>{i.onmidimessage=onMsg});
+  setC('dev',ins.length>0,ins.length?ins.map(i=>i.name+(i.manufacturer?' ('+i.manufacturer+')':'')).join(', '):'None yet. Turn the keyboard on, make sure it is paired, then tap Connect again.')}
+async function connect(){
+  if(!navigator.requestMIDIAccess){return}
+  try{midi=await navigator.requestMIDIAccess({sysex:false});setC('perm',true,'Granted');midi.onstatechange=scan;scan()}
+  catch(e){setC('perm',false,(e.name||'Error')+': '+(e.message||''));setC('dev',null,'')}}
+$('btnConn').onclick=()=>{unlock();connect()};
+build();connect();
+</script></body></html>
