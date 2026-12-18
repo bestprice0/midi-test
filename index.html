@@ -45,12 +45,14 @@ select{font:inherit;padding:8px;border-radius:10px;background:#334155;color:#fff
  </div>
 </div>
 
-<div class="card"><b>Lights on the real keyboard (experiment)</b>
- <div style="margin:6px 0">Channel <select id="lch"></select>
-  <button class="alt" id="lOne">Light middle C</button>
-  <button class="alt" id="lSweep">Sweep C4–C5</button>
-  <button class="alt" id="lOff">All off</button></div>
- <label><input type="checkbox" id="lLearn" checked> In Learn mode, also light the next key on the keyboard</label>
+<div class="card"><b>Lights on the real keyboard</b>
+ <div style="margin:6px 0">
+  <button class="alt" id="lOne">Light middle C (red)</button>
+  <button class="alt" id="lSweep">Sweep all 36 keys</button>
+  <button class="alt" id="lOff">All off</button>
+  <button class="alt" id="lMode">Re-enter LED mode</button>
+  Style <select id="lProto"><option value="rgb">RGB colors (newer)</option><option value="pal">Palette (older firmware)</option></select></div>
+ <label><input type="checkbox" id="lLearn" checked> In Learn mode, light the next keys on the keyboard (green = play now, blue = next, purple = after)</label>
  <div class="sub" id="lInfo" style="margin:6px 0 0"></div>
 </div>
 
@@ -67,7 +69,7 @@ const isBlack=n=>[1,3,6,8,10].includes(n%12);
 const nm=n=>NAMES[n%12]+(Math.floor(n/12)-1);
 
 /* ---------- checks ---------- */
-const CK=[['api','Browser can do MIDI'],['pol','Page is allowed to use MIDI'],['perm','MIDI permission granted'],['dev','Keyboard found'],['got','Notes received'],['snd','Sound ready'],['out','Keyboard can receive lights']];
+const CK=[['api','Browser can do MIDI'],['pol','Page is allowed to use MIDI'],['perm','MIDI permission granted'],['dev','Keyboard found'],['got','Notes received'],['snd','Sound ready'],['sx','Lights allowed (SysEx)'],['out','PartyKeys light port found']];
 $('checks').innerHTML=CK.map(c=>`<div class="row"><span class="dot" id="d_${c[0]}"></span><div>${c[1]}<small id="s_${c[0]}">…</small></div></div>`).join('');
 function setC(k,ok,txt){$('d_'+k).className='dot '+(ok===true?'ok':ok===false?'bad':'');$('s_'+k).textContent=txt||''}
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
@@ -80,7 +82,7 @@ if(!navigator.requestMIDIAccess){
   setC('api',true,'Yes');
   setC('pol',polOk===false?false:true,polOk===false?'Blocked by the page frame (iframe policy)':(inFrame?'Inside a frame, looks allowed':'Yes'));
 }
-setC('got',null,'None yet');setC('snd',false,'Tap the big green button below');setC('out',null,'Not checked yet');
+setC('got',null,'None yet');setC('snd',false,'Tap the big green button below');setC('sx',null,'Not checked yet');setC('out',null,'Not checked yet');
 
 /* ---------- piano ---------- */
 let lo=36,hi=96;const kb=$('kb'),lane=$('lane');
@@ -122,18 +124,34 @@ function stopSnd(n){const x=voices[n];if(!x||!ac)return;const t=ac.currentTime;x
 $('btnSnd').onclick=()=>{unlock();beep(72,.25,110)};
 $('btnBeep').onclick=()=>{unlock();beep(69,.4,120);setTimeout(()=>sndState(),300)};
 
-/* ---------- lights out ---------- */
+/* ---------- lights out (PartyKeys SysEx protocol) ---------- */
 let midi=null;const logLines=[];let nMsg=0;
-const sel=$('lch');for(let i=1;i<=16;i++){const o=document.createElement('option');o.value=i;o.textContent=i;sel.appendChild(o)}
-function outs(){return midi?[...midi.outputs.values()]:[]}
-function sendRaw(bytes){const o=outs();o.forEach(p=>{try{p.send(bytes)}catch(e){}});log('→ sent '+bytes.join(' ')+(o.length?'':'  (no output found)'));return o.length}
-function lightOn(n){const ch=(+sel.value||1)-1;return sendRaw([0x90|ch,n,100])}
-function lightOff(n){const ch=(+sel.value||1)-1;return sendRaw([0x80|ch,n,0])}
-let lit=null;
-function setLit(n){if(!$('lLearn').checked||!outs().length)return;if(lit!=null)lightOff(lit);lit=n;if(n!=null)lightOn(n)}
-$('lOne').onclick=()=>{lightOn(60);setTimeout(()=>lightOff(60),1200)};
-$('lSweep').onclick=()=>{for(let i=0;i<=12;i++){setTimeout(()=>lightOn(60+i),i*260);setTimeout(()=>lightOff(60+i),i*260+220)}};
-$('lOff').onclick=()=>{for(let n=36;n<=96;n++){const ch=(+sel.value||1)-1;outs().forEach(p=>{try{p.send([0x80|ch,n,0])}catch(e){}})}log('→ all notes off (ch '+sel.value+')');lit=null};
+const HDR=[0xF0,0x05,0x30,0x7F,0x7F,0x20,0x00];
+const hex=b=>b.map(x=>x.toString(16).padStart(2,'0')).join(' ').toUpperCase();
+const enc=v=>[v>>7,v&127];
+let sendQ=[],sending=false,ledPort='',lastSig='';
+function lightPort(){return midi?([...midi.outputs.values()].find(p=>/partykey/i.test(p.name))||null):null}
+function qsend(bytes,label){sendQ.push([bytes,label]);if(!sending){sending=true;pump()}}
+function pump(){const it=sendQ.shift();if(!it){sending=false;return}
+  const p=lightPort();let r='no PartyKeys port';
+  if(p){try{p.send(it[0]);r='sent'}catch(e){r='ERROR '+e.message}}
+  log('→ '+it[1]+' ['+r+']  '+hex(it[0]).slice(0,60));setTimeout(pump,12)}
+function msgRGB(groups){const m=[...HDR,0x15,groups.length];groups.forEach(g=>m.push(...enc(g.rgb[0]),...enc(g.rgb[1]),...enc(g.rgb[2]),g.keys.length,...g.keys));m.push(0xF7);return m}
+function msgPal(pairs){const m=[...HDR,0x71,pairs.length];pairs.forEach(p=>m.push(p[0],p[1]));m.push(0xF7);return m}
+const OFF=[...HDR,0x71,0x00,0xF7];
+const proto=()=>$('lProto').value;
+function enterLed(){qsend([...HDR,0x0F,0x01,0xF7],'LED mode on')}
+function lightsOff(){qsend(OFF,'all off')}
+function lightKeys(list){const v=list.filter(x=>x.note>=48&&x.note<=83);if(!v.length)return;
+  if(proto()==='rgb'){const by={};v.forEach(x=>{const k=x.rgb.join(',');(by[k]=by[k]||{rgb:x.rgb,keys:[]}).keys.push(x.note-48)});qsend(msgRGB(Object.values(by)),'RGB '+v.map(x=>nm(x.note)).join(' '))}
+  else{for(let i=0;i<v.length;i+=3){const ch=v.slice(i,i+3);qsend(msgPal(ch.map(x=>[x.note,x.slot])),'palette '+ch.map(x=>nm(x.note)).join(' '))}}}
+function setLit(list){if(!lightPort())return;if(!$('lLearn').checked)list=null;const sig=JSON.stringify(list||[])+proto();if(sig===lastSig)return;lastSig=sig;lightsOff();if(list&&list.length)lightKeys(list)}
+function hue(i){const h=i/36*6,x=Math.round(255*(1-Math.abs(h%2-1))),c=255;const t=[[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][Math.floor(h)%6];return t}
+$('lOne').onclick=()=>{lastSig='';lightsOff();lightKeys([{note:60,rgb:[255,0,0],slot:1}]);setTimeout(()=>{lastSig='';lightsOff()},2000)};
+$('lSweep').onclick=()=>{lastSig='';for(let i=0;i<36;i++)setTimeout(()=>{lightsOff();lightKeys([{note:48+i,rgb:hue(i),slot:1+(i%12)}])},i*160);setTimeout(()=>lightsOff(),36*160+300)};
+$('lOff').onclick=()=>{lastSig='';lightsOff()};
+$('lMode').onclick=()=>{lastSig='';enterLed()};
+$('lProto').onchange=()=>{lastSig='';lightsOff()};
 
 /* ---------- learn mode ---------- */
 const SONGS={mary:[64,62,60,62,64,64,64,62,62,62,64,67,67,64,62,60,62,64,64,64,64,62,62,64,62,60],
@@ -148,7 +166,9 @@ function paintNext(){kb.querySelectorAll('.next').forEach(k=>k.classList.remove(
   if(si>=song.length){$('msg').textContent='🎉 Song complete!';setLit(null);return}
   for(let i=3;i>=0;i--){const n=song[si+i];if(n==null||n<lo||n>=hi)continue;
     const p=pos(n),b=el('div','blk');b.style.left=p.l+'%';b.style.width=Math.max(p.w,4)+'%';b.style.bottom=(4+i*38)+'px';b.style.opacity=1-i*.22;b.textContent=NAMES[n%12];lane.appendChild(b)}
-  const k=key(song[si]);if(k)k.classList.add('next');setLit(song[si])}
+  const k=key(song[si]);if(k)k.classList.add('next');
+  const L=[[0,255,0],[0,70,200],[90,0,110]],P=[8,5,12];
+  setLit([0,1,2].map(i=>song[si+i]==null?null:{note:song[si+i],rgb:L[i],slot:P[i]}).filter(Boolean))}
 function flash(n,c){const k=key(n);if(!k)return;k.classList.add(c);setTimeout(()=>k.classList.remove(c),260)}
 
 /* ---------- notes in/out ---------- */
@@ -176,14 +196,18 @@ function onMsg(e){const d=e.data,s=d[0];if(s===0xF8||s===0xFE)return;nMsg++;
   if(cmd===0x90&&b>0){log(`in  ch${ch} ON  ${nm(a)} (${a}) vel ${b}`);noteOn(a,b,'midi')}
   else if(cmd===0x80||(cmd===0x90&&b===0)){log(`in  ch${ch} OFF ${nm(a)} (${a})`);noteOff(a)}
   else log(`in  ch${ch} other: ${Array.from(d).join(' ')}`)}
-function scan(){if(!midi)return;const ins=[...midi.inputs.values()],os=outs();ins.forEach(i=>{i.onmidimessage=onMsg});
+function scan(){if(!midi)return;const ins=[...midi.inputs.values()],lp=lightPort();ins.forEach(i=>{i.onmidimessage=onMsg});
   setC('dev',ins.length>0,ins.length?ins.map(i=>i.name+(i.manufacturer?' ('+i.manufacturer+')':'')).join(', '):'None yet. Turn the keyboard on, make sure it is paired, then tap Connect again.');
-  setC('out',os.length>0,os.length?os.map(i=>i.name).join(', '):'No output found (the app may not expose one)');
-  $('lInfo').textContent=os.length?'Output ready: '+os.map(i=>i.name).join(', ')+'. Try the buttons — if nothing lights, try another channel.':'No MIDI output found, so lights cannot be sent from here.'}
+  setC('out',!!lp,lp?lp.name:'No port named PartyKeys. Outputs: '+([...midi.outputs.values()].map(o=>o.name).join(', ')||'none'));
+  $('lInfo').textContent=lp?'Light port ready: '+lp.name+'. Lights are slow to react (about a fifth of a second).':'No PartyKeys output found, so lights cannot be sent.';
+  if(lp&&ledPort!==lp.id){ledPort=lp.id;enterLed()}}
 async function connect(){
   if(!navigator.requestMIDIAccess){return}
-  try{midi=await navigator.requestMIDIAccess({sysex:false});setC('perm',true,'Granted');midi.onstatechange=scan;scan()}
-  catch(e){setC('perm',false,(e.name||'Error')+': '+(e.message||''));setC('dev',null,'')}}
+  try{midi=await navigator.requestMIDIAccess({sysex:true});setC('perm',true,'Granted');setC('sx',true,'Yes')}
+  catch(e){setC('sx',false,(e.name||'Error')+': '+(e.message||'')+' — lights blocked');
+    try{midi=await navigator.requestMIDIAccess({sysex:false});setC('perm',true,'Granted (no SysEx)')}
+    catch(e2){setC('perm',false,(e2.name||'Error')+': '+(e2.message||''));setC('dev',null,'');return}}
+  midi.onstatechange=scan;scan()}
 $('btnConn').onclick=()=>{unlock();connect()};
 build();connect();sndState();
 </script></body></html>
