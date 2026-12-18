@@ -25,6 +25,8 @@ button.alt{background:#334155}button.on{background:#f59e0b;color:#111}
 .bk.on{background:#2563eb}.bk.next{background:#d97706}.bk.good{background:#16a34a}.bk.bad{background:#dc2626}
 #log{font:12px ui-monospace,Menlo,monospace;color:#94a3b8;white-space:pre-wrap;max-height:130px;overflow:auto}
 label{font-size:15px}
+button.big{font-size:20px;padding:16px 22px;background:#dc2626}button.big.ok{background:#16a34a}
+select{font:inherit;padding:8px;border-radius:10px;background:#334155;color:#fff;border:0}
 </style></head><body>
 <h1>🎹 MIDI Keyboard Test</h1>
 <p class="sub">Separate from Sum Finder. Checks whether this browser can hear your keyboard.</p>
@@ -32,14 +34,24 @@ label{font-size:15px}
 <div class="card" id="checks"></div>
 
 <div class="card">
+ <button class="big" id="btnSnd">🔊 Tap here to turn on sound</button><br>
  <button id="btnConn">Connect keyboard</button>
- <button class="alt" id="btnDown">◀ Octave</button><button class="alt" id="btnUp">Octave ▶</button>
+ <button class="alt" id="btnBeep">Test beep</button>
  <label><input type="checkbox" id="snd" checked> Sound</label>
  <div style="margin-top:6px">
   <button class="alt on" data-song="">Free play</button>
   <button class="alt" data-song="mary">Learn: Mary Had a Little Lamb</button>
   <button class="alt" data-song="twinkle">Learn: Twinkle Twinkle</button>
  </div>
+</div>
+
+<div class="card"><b>Lights on the real keyboard (experiment)</b>
+ <div style="margin:6px 0">Channel <select id="lch"></select>
+  <button class="alt" id="lOne">Light middle C</button>
+  <button class="alt" id="lSweep">Sweep C4–C5</button>
+  <button class="alt" id="lOff">All off</button></div>
+ <label><input type="checkbox" id="lLearn" checked> In Learn mode, also light the next key on the keyboard</label>
+ <div class="sub" id="lInfo" style="margin:6px 0 0"></div>
 </div>
 
 <div id="msg">Press a key on your keyboard</div>
@@ -55,7 +67,7 @@ const isBlack=n=>[1,3,6,8,10].includes(n%12);
 const nm=n=>NAMES[n%12]+(Math.floor(n/12)-1);
 
 /* ---------- checks ---------- */
-const CK=[['api','Browser can do MIDI'],['pol','Page is allowed to use MIDI'],['perm','MIDI permission granted'],['dev','Keyboard found'],['got','Notes received']];
+const CK=[['api','Browser can do MIDI'],['pol','Page is allowed to use MIDI'],['perm','MIDI permission granted'],['dev','Keyboard found'],['got','Notes received'],['snd','Sound ready'],['out','Keyboard can receive lights']];
 $('checks').innerHTML=CK.map(c=>`<div class="row"><span class="dot" id="d_${c[0]}"></span><div>${c[1]}<small id="s_${c[0]}">…</small></div></div>`).join('');
 function setC(k,ok,txt){$('d_'+k).className='dot '+(ok===true?'ok':ok===false?'bad':'');$('s_'+k).textContent=txt||''}
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
@@ -68,32 +80,60 @@ if(!navigator.requestMIDIAccess){
   setC('api',true,'Yes');
   setC('pol',polOk===false?false:true,polOk===false?'Blocked by the page frame (iframe policy)':(inFrame?'Inside a frame, looks allowed':'Yes'));
 }
-setC('got',null,'None yet');
+setC('got',null,'None yet');setC('snd',false,'Tap the big green button below');setC('out',null,'Not checked yet');
 
 /* ---------- piano ---------- */
-let lo=48,span=36;const kb=$('kb'),lane=$('lane');
-function wmap(){const w=[];for(let n=lo;n<lo+span;n++)if(!isBlack(n))w.push(n);return w}
-function pos(n){const W=wmap(),w=100/W.length;
-  if(!isBlack(n)){const i=W.indexOf(n);return{l:i*w,w:w}}
+let lo=36,hi=96;const kb=$('kb'),lane=$('lane');
+const whites=()=>{const w=[];for(let n=lo;n<hi;n++)if(!isBlack(n))w.push(n);return w};
+function pos(n){const W=whites(),w=100/W.length;
+  if(!isBlack(n)){return{l:W.indexOf(n)*w,w:w}}
   let c=0;for(let k=lo;k<n;k++)if(!isBlack(k))c++;return{l:c*w-w*.3,w:w*.6}}
-function build(){kb.innerHTML='';const W=wmap(),w=100/W.length;
+function build(){kb.innerHTML='';const W=whites(),w=100/W.length;
   W.forEach(n=>{const d=el('div','wk');d.dataset.n=n;d.style.width=w+'%';if(n%12===0)d.textContent='C'+(Math.floor(n/12)-1);kb.appendChild(d)});
-  for(let n=lo;n<lo+span;n++)if(isBlack(n)){const p=pos(n),d=el('div','bk');d.dataset.n=n;d.style.left=p.l+'%';d.style.width=p.w+'%';kb.appendChild(d)}
-  paintNext()}
+  for(let n=lo;n<hi;n++)if(isBlack(n)){const p=pos(n),d=el('div','bk');d.dataset.n=n;d.style.left=p.l+'%';d.style.width=p.w+'%';kb.appendChild(d)}
+  held.forEach(n=>{const k=key(n);if(k)k.classList.add('on')});paintNext()}
 const key=n=>kb.querySelector(`[data-n="${n}"]`);
-$('btnDown').onclick=()=>{lo=Math.max(24,lo-12);build()};
-$('btnUp').onclick=()=>{lo=Math.min(84,lo+12);build()};
+function ensure(n){let ch=false;if(n<lo){lo=Math.max(0,Math.floor(n/12)*12);ch=true}if(n>=hi){hi=Math.min(132,Math.floor(n/12)*12+12);ch=true}if(ch)build()}
 
 /* ---------- sound ---------- */
-let ac,voices={};
-function unlock(){try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}}
-addEventListener('pointerdown',unlock,{passive:true});addEventListener('keydown',unlock);
-function snd(n,v){if(!ac||ac.state!=='running'||!$('snd').checked)return;stopSnd(n);
-  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime,a=.28*(v/127);
+let ac=null,unlocked=false,silentEl=null;const voices={};
+function silentWav(){const n=800,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+  for(let i=0;i<n;i++)v.setUint8(44+i,128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function sndState(){const ok=ac&&ac.state==='running';setC('snd',ok,ok?'Running':(ac?'State: '+ac.state+' — tap the green button':'Tap the big button below'));
+  const b=$('btnSnd');b.classList.toggle('ok',!!ok);b.textContent=ok?'🔊 Sound is ON':'🔊 Tap here to turn on sound'}
+function unlock(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();ac.onstatechange=sndState}}catch(e){setC('snd',false,'No audio in this browser: '+e.message);return}
+  try{ac.resume()}catch(e){}
+  if(!unlocked){unlocked=true;
+    try{const buf=ac.createBuffer(1,1,22050),src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.start(0)}catch(e){}
+    try{silentEl=new Audio(silentWav());silentEl.loop=true;silentEl.play().catch(()=>{})}catch(e){}}
+  sndState()}
+['pointerup','touchend','click','keydown'].forEach(ev=>addEventListener(ev,unlock,{passive:true,capture:true}));
+function beep(n,dur,v){if(!ac)return;try{ac.resume()}catch(e){}
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime,a=.3*(v/127);
   o.type='triangle';o.frequency.value=440*Math.pow(2,(n-69)/12);
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.01);g.gain.exponentialRampToValueAtTime(a*.45+1e-4,t+.4);
-  o.connect(g).connect(ac.destination);o.start();voices[n]={o,g}}
-function stopSnd(n){const x=voices[n];if(!x)return;const t=ac.currentTime;x.g.gain.cancelScheduledValues(t);x.g.gain.setTargetAtTime(0,t,.06);try{x.o.stop(t+.4)}catch(e){}delete voices[n]}
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.01);g.gain.exponentialRampToValueAtTime(a*.5+1e-4,t+.4);
+  if(dur){g.gain.setTargetAtTime(0,t+dur,.05)}
+  o.connect(g).connect(ac.destination);o.start(t);if(dur)o.stop(t+dur+.4);return{o,g}}
+function snd(n,v){if(!$('snd').checked)return;if(!ac)unlock();stopSnd(n);const x=beep(n,0,v);if(x)voices[n]=x}
+function stopSnd(n){const x=voices[n];if(!x||!ac)return;const t=ac.currentTime;x.g.gain.cancelScheduledValues(t);x.g.gain.setTargetAtTime(0,t,.06);try{x.o.stop(t+.4)}catch(e){}delete voices[n]}
+$('btnSnd').onclick=()=>{unlock();beep(72,.25,110)};
+$('btnBeep').onclick=()=>{unlock();beep(69,.4,120);setTimeout(()=>sndState(),300)};
+
+/* ---------- lights out ---------- */
+let midi=null;const logLines=[];let nMsg=0;
+const sel=$('lch');for(let i=1;i<=16;i++){const o=document.createElement('option');o.value=i;o.textContent=i;sel.appendChild(o)}
+function outs(){return midi?[...midi.outputs.values()]:[]}
+function sendRaw(bytes){const o=outs();o.forEach(p=>{try{p.send(bytes)}catch(e){}});log('→ sent '+bytes.join(' ')+(o.length?'':'  (no output found)'));return o.length}
+function lightOn(n){const ch=(+sel.value||1)-1;return sendRaw([0x90|ch,n,100])}
+function lightOff(n){const ch=(+sel.value||1)-1;return sendRaw([0x80|ch,n,0])}
+let lit=null;
+function setLit(n){if(!$('lLearn').checked||!outs().length)return;if(lit!=null)lightOff(lit);lit=n;if(n!=null)lightOn(n)}
+$('lOne').onclick=()=>{lightOn(60);setTimeout(()=>lightOff(60),1200)};
+$('lSweep').onclick=()=>{for(let i=0;i<=12;i++){setTimeout(()=>lightOn(60+i),i*260);setTimeout(()=>lightOff(60+i),i*260+220)}};
+$('lOff').onclick=()=>{for(let n=36;n<=96;n++){const ch=(+sel.value||1)-1;outs().forEach(p=>{try{p.send([0x80|ch,n,0])}catch(e){}})}log('→ all notes off (ch '+sel.value+')');lit=null};
 
 /* ---------- learn mode ---------- */
 const SONGS={mary:[64,62,60,62,64,64,64,62,62,62,64,67,67,64,62,60,62,64,64,64,64,62,62,64,62,60],
@@ -102,27 +142,25 @@ let song=null,si=0;
 document.querySelectorAll('[data-song]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-song]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   song=SONGS[b.dataset.song]||null;si=0;
-  if(song){const n=song[0];if(n<lo||n>=lo+span){lo=Math.max(24,Math.floor(n/12)*12-12);build()}}
   $('msg').textContent=song?'Play the glowing key':'Press a key on your keyboard';paintNext()});
 function paintNext(){kb.querySelectorAll('.next').forEach(k=>k.classList.remove('next'));lane.innerHTML='';
-  if(!song)return;
-  if(si>=song.length){$('msg').textContent='🎉 Song complete!';return}
-  for(let i=3;i>=0;i--){const n=song[si+i];if(n==null||n<lo||n>=lo+span)continue;
-    const p=pos(n),b=el('div','blk');b.style.left=p.l+'%';b.style.width=Math.max(p.w,5)+'%';b.style.bottom=(4+i*38)+'px';b.style.opacity=1-i*.22;b.textContent=NAMES[n%12];lane.appendChild(b)}
-  const k=key(song[si]);if(k)k.classList.add('next')}
+  if(!song){setLit(null);return}
+  if(si>=song.length){$('msg').textContent='🎉 Song complete!';setLit(null);return}
+  for(let i=3;i>=0;i--){const n=song[si+i];if(n==null||n<lo||n>=hi)continue;
+    const p=pos(n),b=el('div','blk');b.style.left=p.l+'%';b.style.width=Math.max(p.w,4)+'%';b.style.bottom=(4+i*38)+'px';b.style.opacity=1-i*.22;b.textContent=NAMES[n%12];lane.appendChild(b)}
+  const k=key(song[si]);if(k)k.classList.add('next');setLit(song[si])}
 function flash(n,c){const k=key(n);if(!k)return;k.classList.add(c);setTimeout(()=>k.classList.remove(c),260)}
 
 /* ---------- notes in/out ---------- */
 let got=0;const held=new Set();
 function noteOn(n,v,src){
-  if(n<lo||n>=lo+span){lo=Math.min(84,Math.max(24,Math.floor(n/12)*12-12));build()}
+  ensure(n);
   const k=key(n);if(k)k.classList.add('on');held.add(n);snd(n,v);
   if(song&&si<song.length){ if(n===song[si]){flash(n,'good');si++;$('msg').textContent=si>=song.length?'🎉 Song complete!':'Nice! Next one…';paintNext()} else {flash(n,'bad');$('msg').textContent='Not that one — try the glowing key'}}
-  else if(!song)$('msg').textContent=nm(n)+(src==='midi'?'  (from your keyboard)':'');
+  else if(!song)$('msg').textContent=nm(n)+'  (note '+n+')'+(src==='midi'?'  from your keyboard':'');
   if(src==='midi'){got++;setC('got',true,got+' note'+(got>1?'s':'')+' — it works!')}}
 function noteOff(n){const k=key(n);if(k)k.classList.remove('on');held.delete(n);stopSnd(n)}
 
-/* on-screen + laptop keys */
 const ptr={};
 kb.addEventListener('pointerdown',e=>{const t=e.target.closest('[data-n]');if(!t)return;const n=+t.dataset.n;ptr[e.pointerId]=n;noteOn(n,100,'screen');e.preventDefault()});
 const up=e=>{const n=ptr[e.pointerId];if(n!=null){noteOff(n);delete ptr[e.pointerId]}};
@@ -131,20 +169,21 @@ const KM='awsedftgyhujkolp;';const down={};
 addEventListener('keydown',e=>{const i=KM.indexOf(e.key.toLowerCase());if(i<0||e.repeat||e.metaKey||e.ctrlKey)return;const n=60+i;if(down[e.key])return;down[e.key]=n;noteOn(n,100,'screen')});
 addEventListener('keyup',e=>{const n=down[e.key];if(n!=null){noteOff(n);delete down[e.key]}});
 
-/* ---------- MIDI ---------- */
-const logLines=[];let nMsg=0,midi=null;
-function log(t){logLines.unshift(t);logLines.length=Math.min(logLines.length,12);$('log').textContent=logLines.join('\n');$('cnt').textContent='('+nMsg+' messages)'}
+/* ---------- MIDI in ---------- */
+function log(t){logLines.unshift(t);logLines.length=Math.min(logLines.length,14);$('log').textContent=logLines.join('\n');$('cnt').textContent='('+nMsg+' messages in)'}
 function onMsg(e){const d=e.data,s=d[0];if(s===0xF8||s===0xFE)return;nMsg++;
   const cmd=s&0xF0,ch=(s&15)+1,a=d[1],b=d[2];
-  if(cmd===0x90&&b>0){log(`ch${ch} note ON  ${nm(a)} (${a}) vel ${b}`);noteOn(a,b,'midi')}
-  else if(cmd===0x80||(cmd===0x90&&b===0)){log(`ch${ch} note OFF ${nm(a)} (${a})`);noteOff(a)}
-  else log(`ch${ch} other: ${Array.from(d).join(' ')}`)}
-function scan(){if(!midi)return;const ins=[...midi.inputs.values()];ins.forEach(i=>{i.onmidimessage=onMsg});
-  setC('dev',ins.length>0,ins.length?ins.map(i=>i.name+(i.manufacturer?' ('+i.manufacturer+')':'')).join(', '):'None yet. Turn the keyboard on, make sure it is paired, then tap Connect again.')}
+  if(cmd===0x90&&b>0){log(`in  ch${ch} ON  ${nm(a)} (${a}) vel ${b}`);noteOn(a,b,'midi')}
+  else if(cmd===0x80||(cmd===0x90&&b===0)){log(`in  ch${ch} OFF ${nm(a)} (${a})`);noteOff(a)}
+  else log(`in  ch${ch} other: ${Array.from(d).join(' ')}`)}
+function scan(){if(!midi)return;const ins=[...midi.inputs.values()],os=outs();ins.forEach(i=>{i.onmidimessage=onMsg});
+  setC('dev',ins.length>0,ins.length?ins.map(i=>i.name+(i.manufacturer?' ('+i.manufacturer+')':'')).join(', '):'None yet. Turn the keyboard on, make sure it is paired, then tap Connect again.');
+  setC('out',os.length>0,os.length?os.map(i=>i.name).join(', '):'No output found (the app may not expose one)');
+  $('lInfo').textContent=os.length?'Output ready: '+os.map(i=>i.name).join(', ')+'. Try the buttons — if nothing lights, try another channel.':'No MIDI output found, so lights cannot be sent from here.'}
 async function connect(){
   if(!navigator.requestMIDIAccess){return}
   try{midi=await navigator.requestMIDIAccess({sysex:false});setC('perm',true,'Granted');midi.onstatechange=scan;scan()}
   catch(e){setC('perm',false,(e.name||'Error')+': '+(e.message||''));setC('dev',null,'')}}
 $('btnConn').onclick=()=>{unlock();connect()};
-build();connect();
+build();connect();sndState();
 </script></body></html>
