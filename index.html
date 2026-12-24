@@ -20,9 +20,10 @@ button.alt{background:#334155}button.on{background:#f59e0b;color:#111}
 .blk{position:absolute;border-radius:8px;background:#fbbf24;color:#111;font-weight:800;text-align:center;line-height:34px;height:34px;border:2px solid #fde68a}
 #kb{position:relative;height:190px;background:#000;border-radius:0 0 10px 10px;touch-action:none;display:flex}
 .wk{background:#fff;border:1px solid #94a3b8;border-top:0;height:100%;position:relative;border-radius:0 0 6px 6px;color:#64748b;font-size:11px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:4px}
-.wk.on{background:#60a5fa}.wk.next{background:#fde047;box-shadow:inset 0 0 0 3px #f59e0b}.wk.good{background:#4ade80}.wk.bad{background:#f87171}
+@keyframes flg{0%,49%{background:#22c55e}50%,100%{background:#fff}}@keyframes flgb{0%,49%{background:#22c55e}50%,100%{background:#111}}
+.wk.on{background:#60a5fa}.wk.next{animation:flg .84s steps(1) infinite}.wk.nxt{background:#2563eb}.wk.good{background:#4ade80}.wk.bad{background:#f87171}
 .bk{position:absolute;top:0;height:62%;background:#111;border-radius:0 0 5px 5px;z-index:2}
-.bk.on{background:#2563eb}.bk.next{background:#d97706}.bk.good{background:#16a34a}.bk.bad{background:#dc2626}
+.bk.on{background:#2563eb}.bk.next{animation:flgb .84s steps(1) infinite}.bk.nxt{background:#2563eb}.bk.good{background:#16a34a}.bk.bad{background:#dc2626}
 #log{font:12px ui-monospace,Menlo,monospace;color:#94a3b8;white-space:pre-wrap;max-height:130px;overflow:auto}
 label{font-size:15px}
 button.big{font-size:20px;padding:16px 22px;background:#dc2626}button.big.ok{background:#16a34a}
@@ -52,7 +53,7 @@ select{font:inherit;padding:8px;border-radius:10px;background:#334155;color:#fff
   <button class="alt" id="lOff">All off</button>
   <button class="alt" id="lMode">Re-enter LED mode</button>
   Style <select id="lProto"><option value="rgb">RGB colors (newer)</option><option value="pal">Palette (older firmware)</option></select></div>
- <label><input type="checkbox" id="lLearn" checked> In Learn mode, light the next keys on the keyboard (green = play now, blue = next, purple = after)</label>
+ <label><input type="checkbox" id="lLearn" checked> In Learn mode, light the next keys on the keyboard (green flashing = play now, solid blue = next)</label>
  <div class="sub" id="lInfo" style="margin:6px 0 0"></div>
 </div>
 
@@ -145,7 +146,29 @@ function lightsOff(){qsend(OFF,'all off')}
 function lightKeys(list){const v=list.filter(x=>x.note>=48&&x.note<=83);if(!v.length)return;
   if(proto()==='rgb'){const by={};v.forEach(x=>{const k=x.rgb.join(',');(by[k]=by[k]||{rgb:x.rgb,keys:[]}).keys.push(x.note-48)});qsend(msgRGB(Object.values(by)),'RGB '+v.map(x=>nm(x.note)).join(' '))}
   else{for(let i=0;i<v.length;i+=3){const ch=v.slice(i,i+3);qsend(msgPal(ch.map(x=>[x.note,x.slot])),'palette '+ch.map(x=>nm(x.note)).join(' '))}}}
-function setLit(list){if(!lightPort())return;if(!$('lLearn').checked)list=null;const sig=JSON.stringify(list||[])+proto();if(sig===lastSig)return;lastSig=sig;lightsOff();if(list&&list.length)lightKeys(list)}
+/* Learn lights: the key to play flashes green, the next key stays solid blue */
+const GREEN=[0,255,0],BLUE=[0,70,200],BLACK=[0,0,0];
+let blinkT=0,blinkOn=true,bCur=null,bNxt=null;
+function stopBlink(){clearInterval(blinkT);blinkT=0}
+function learnFrame(on){
+  if(!lightPort()){stopBlink();return}
+  const L=[];
+  if(bNxt!=null&&bNxt!==bCur)L.push({note:bNxt,rgb:BLUE,slot:5});
+  if(bCur!=null){
+    if(proto()==='rgb')L.push({note:bCur,rgb:on?GREEN:BLACK,slot:8});
+    else if(on)L.push({note:bCur,rgb:GREEN,slot:8});
+  }
+  if(proto()!=='rgb'&&!on)lightsOff();
+  lightKeys(L)}
+function setLearn(cur,nxt){
+  stopBlink();
+  if(!lightPort())return;
+  if(!$('lLearn').checked){cur=null;nxt=null}
+  const sig=si+'|'+cur+'|'+nxt+'|'+proto();if(sig===lastSig)return;lastSig=sig;
+  bCur=cur;bNxt=nxt;lightsOff();
+  if(cur==null&&nxt==null)return;
+  blinkOn=true;learnFrame(true);
+  if(cur!=null)blinkT=setInterval(()=>{blinkOn=!blinkOn;learnFrame(blinkOn)},450)}
 function hue(i){const h=i/36*6,x=Math.round(255*(1-Math.abs(h%2-1))),c=255;const t=[[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][Math.floor(h)%6];return t}
 $('lOne').onclick=()=>{lastSig='';lightsOff();lightKeys([{note:60,rgb:[255,0,0],slot:1}]);setTimeout(()=>{lastSig='';lightsOff()},2000)};
 $('lSweep').onclick=()=>{lastSig='';for(let i=0;i<36;i++)setTimeout(()=>{lightsOff();lightKeys([{note:48+i,rgb:hue(i),slot:1+(i%12)}])},i*160);setTimeout(()=>lightsOff(),36*160+300)};
@@ -161,14 +184,14 @@ document.querySelectorAll('[data-song]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('[data-song]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   song=SONGS[b.dataset.song]||null;si=0;
   $('msg').textContent=song?'Play the glowing key':'Press a key on your keyboard';paintNext()});
-function paintNext(){kb.querySelectorAll('.next').forEach(k=>k.classList.remove('next'));lane.innerHTML='';
-  if(!song){setLit(null);return}
-  if(si>=song.length){$('msg').textContent='🎉 Song complete!';setLit(null);return}
+function paintNext(){kb.querySelectorAll('.next,.nxt').forEach(k=>k.classList.remove('next','nxt'));lane.innerHTML='';
+  if(!song){setLearn(null,null);return}
+  if(si>=song.length){$('msg').textContent='🎉 Song complete!';setLearn(null,null);return}
   for(let i=3;i>=0;i--){const n=song[si+i];if(n==null||n<lo||n>=hi)continue;
     const p=pos(n),b=el('div','blk');b.style.left=p.l+'%';b.style.width=Math.max(p.w,4)+'%';b.style.bottom=(4+i*38)+'px';b.style.opacity=1-i*.22;b.textContent=NAMES[n%12];lane.appendChild(b)}
   const k=key(song[si]);if(k)k.classList.add('next');
-  const L=[[0,255,0],[0,70,200],[90,0,110]],P=[8,5,12];
-  setLit([0,1,2].map(i=>song[si+i]==null?null:{note:song[si+i],rgb:L[i],slot:P[i]}).filter(Boolean))}
+  const nx=song[si+1];if(nx!=null&&nx!==song[si]){const k2=key(nx);if(k2)k2.classList.add('nxt')}
+  setLearn(song[si],nx==null?null:nx)}
 function flash(n,c){const k=key(n);if(!k)return;k.classList.add(c);setTimeout(()=>k.classList.remove(c),260)}
 
 /* ---------- notes in/out ---------- */
