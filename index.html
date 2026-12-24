@@ -287,7 +287,7 @@ let shake=0,redFlash=0,flashC=[170,80,255],flashA=0,comboPop=0,ambT=0;
 function burst(n,k){const x=keyCx(n),c=ncol(n),cnt=Math.round(34*k);
   for(let i=0;i<cnt;i++){const a=-Math.PI*(.08+.84*Math.random()),v=140+Math.random()*460*k;
     parts.push({x,y:hitY,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.6+Math.random()*.7,max:1.3,s:5+Math.random()*10,c:Math.random()<.22?WHT:c})}
-  flares.push({x,y:hitY,life:.5,c,k});flashC=c;flashA=Math.max(flashA,.22*k)}
+  flares.push({x,y:hitY,life:.5,c,k});flashC=c;flashA=Math.max(flashA,.07*k)}
 function popText(n,t){pops.push({x:keyCx(n),y:hitY-30,t,life:1,c:ncol(n)})}
 function spawnTrail(n){trails.push({n,a:0,hold:true})}
 
@@ -300,16 +300,16 @@ function drawNote(n,d,isCur,alpha,t){
   /* thin glow, clipped to the lane */
   cx.save();cx.beginPath();cx.rect(r.x-lane/2,r.y-L*.9,lane,L*1.8);cx.clip();
   cx.globalCompositeOperation='lighter';
-  const gl=cx.createLinearGradient(r.x-lane/2,0,r.x+lane/2,0);gl.addColorStop(0,rgba(c,0));gl.addColorStop(.5,rgba(c,.5*hot));gl.addColorStop(1,rgba(c,0));
+  const gl=cx.createLinearGradient(r.x-lane/2,0,r.x+lane/2,0);gl.addColorStop(0,rgba(c,0));gl.addColorStop(.5,rgba(c,.2*hot));gl.addColorStop(1,rgba(c,0));
   cx.fillStyle=gl;cx.fillRect(r.x-lane/2,top-L*.12,lane,L*1.24);
   cx.restore();
   if(d<DMAX-.1){const tl=noteRect(n,d+1.6),tg=cx.createLinearGradient(0,top,0,tl.y-L/2);tg.addColorStop(0,rgba(c,.42));tg.addColorStop(1,rgba(c,0));cx.fillStyle=tg;cx.fillRect(tl.x-bw*.28*tl.s/r.s,tl.y-L/2,bw*.56*tl.s/r.s,top-(tl.y-L/2))}
-  cx.shadowColor=rgba(c,1);cx.shadowBlur=Math.min(14,lane*.28);
-  const g=cx.createLinearGradient(r.x-bw/2,0,r.x+bw/2,0);g.addColorStop(0,rgba(c));g.addColorStop(.5,'#ffffff');g.addColorStop(1,rgba(c));
+  cx.shadowColor=rgba(c,.6);cx.shadowBlur=Math.min(7,lane*.14);
+  const g=cx.createLinearGradient(r.x-bw/2,0,r.x+bw/2,0);g.addColorStop(0,rgba(c));g.addColorStop(.5,rgba(lite(c,.35)));g.addColorStop(1,rgba(c));
   cx.fillStyle=g;rr(r.x-bw/2,top,bw,L,Math.min(3,bw*.3));cx.fill();
-  cx.shadowBlur=0;cx.lineWidth=1.4;cx.strokeStyle=rgba(lite(c,.6),.95);rr(r.x-bw/2,top,bw,L,Math.min(3,bw*.3));cx.stroke();
+  cx.shadowBlur=0;cx.lineWidth=1.4;cx.strokeStyle=rgba(lite(c,.4),.8);rr(r.x-bw/2,top,bw,L,Math.min(3,bw*.3));cx.stroke();
   /* the head of the laser is the bright end */
-  const hg=cx.createLinearGradient(0,r.y+L/2-L*.3,0,r.y+L/2);hg.addColorStop(0,rgba(c,0));hg.addColorStop(1,'rgba(255,255,255,.95)');cx.fillStyle=hg;rr(r.x-bw/2,r.y+L/2-L*.3,bw,L*.3,Math.min(3,bw*.3));cx.fill();
+  const hg=cx.createLinearGradient(0,r.y+L/2-L*.3,0,r.y+L/2);hg.addColorStop(0,rgba(c,0));hg.addColorStop(1,'rgba(255,255,255,.45)');cx.fillStyle=hg;rr(r.x-bw/2,r.y+L/2-L*.3,bw,L*.3,Math.min(3,bw*.3));cx.fill();
   if(r.s>.5&&bw>=10){const fs=Math.round(Math.min(bw*.82,r.s*17)),tx=NAMES[n%12].replace('#','♯');cx.font='900 '+fs+'px "Avenir Next",system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';
     cx.lineWidth=Math.max(2,fs*.2);cx.strokeStyle='rgba(8,2,28,.8)';cx.strokeText(tx,r.x,r.y-L*.12);cx.fillStyle='#fff';cx.fillText(tx,r.x,r.y-L*.12)}
   cx.restore()}
@@ -386,16 +386,16 @@ function drawKeys(t){
   if(advHW){const ks=advKeys();cx.fillStyle='rgba(4,2,14,.88)';WHITES.forEach((n,i)=>{if(!ks.includes(n)){rr(mx+i*wk+1.5,kbTop,wk-3,kbH,8);cx.fill()}});BLACKS.forEach(n=>{const w=wk*.6;rr(keyCx(n)-w/2,kbTop,w,kbH*.62,6);cx.fill()})}
   cx.globalCompositeOperation='lighter';
   WHITES.forEach(n=>{if(!advHW||advKeys().includes(n))blob(keyCx(n),kbTop-6,wk*1.5,ncol(n),.2)});
-  held.forEach(n=>blob(keyCx(n),kbTop,wk*3.2,ncol(n),.9));
-  if(cur>=0)blob(keyCx(cur),kbTop-8,wk*(fOn?4:2),ncol(cur),fOn?.95:.2);
+  held.forEach(n=>blob(keyCx(n),kbTop,wk*2.4,ncol(n),.45));
+  if(cur>=0)blob(keyCx(cur),kbTop-8,wk*(fOn?3:2),ncol(cur),fOn?.5:.15);
   cx.globalCompositeOperation='source-over'}
 function drawBeam(n,c,a,wid){const r0=noteRect(n,0),r1=noteRect(n,DMAX*.75);const g=cx.createLinearGradient(0,hitY,0,r1.y);g.addColorStop(0,rgba(c,a));g.addColorStop(1,rgba(c,0));
   cx.fillStyle=g;cx.beginPath();cx.moveTo(r0.x-wk*wid/2,hitY);cx.lineTo(r0.x+wk*wid/2,hitY);cx.lineTo(r1.x+wk*wid/2*r1.s,r1.y);cx.lineTo(r1.x-wk*wid/2*r1.s,r1.y);cx.closePath();cx.fill()}
 function drawPlay(t){
   const cur=curTarget();
   cx.globalCompositeOperation='lighter';
-  if(cur>=0)drawBeam(cur,ncol(cur),.36,.9);
-  held.forEach(n=>drawBeam(n,ncol(n),.34,.95));
+  if(cur>=0)drawBeam(cur,ncol(cur),.2,.5);
+  held.forEach(n=>drawBeam(n,ncol(n),.2,.55));
   trails.forEach(o=>{const n=o.n,c=ncol(n),head=Math.min(DMAX,o.a*9),tail=Math.max(0,head-(held.has(n)&&o.hold?99:2));
     const a=o.a>1.1?Math.max(0,1-(o.a-1.1)/.5):1;if(a<=0)return;
     const p0=noteRect(n,Math.max(0,tail)),p1=noteRect(n,head);
@@ -410,14 +410,14 @@ function drawAmbient(t,dt){
   for(let i=0;i<amb.length;i++){const o=amb[i];drawNote(o.n,o.d,false,o.d<0?Math.max(0,1+o.d*2):Math.min(.9,(DMAX-o.d)/2.2),t)}}
 function drawFx(t,dt){
   cx.globalCompositeOperation='lighter';
-  for(let i=flares.length-1;i>=0;i--){const o=flares[i];o.life-=dt;if(o.life<=0){flares.splice(i,1);continue}const a=o.life/.5,L=wk*(3+3*o.k)*(1.3-a*.3),
+  for(let i=flares.length-1;i>=0;i--){const o=flares[i];o.life-=dt;if(o.life<=0){flares.splice(i,1);continue}const a=o.life/.5*.4,L=wk*(1.6+1.4*o.k)*(1.3-a*.3),
     gh=cx.createLinearGradient(o.x-L,0,o.x+L,0);gh.addColorStop(0,rgba(o.c,0));gh.addColorStop(.5,rgba(lite(o.c,.7),a));gh.addColorStop(1,rgba(o.c,0));cx.fillStyle=gh;cx.fillRect(o.x-L,o.y-2.5,L*2,5);
     const Lv=L*.9,gv=cx.createLinearGradient(0,o.y-Lv,0,o.y+Lv*.3);gv.addColorStop(0,rgba(o.c,0));gv.addColorStop(.8,rgba(lite(o.c,.7),a));gv.addColorStop(1,rgba(o.c,0));cx.fillStyle=gv;cx.fillRect(o.x-2,o.y-Lv,4,Lv*1.3)}
   for(let i=rings.length-1;i>=0;i--){const o=rings[i];o.life-=dt;if(o.life<=0){rings.splice(i,1);continue}
     o.r+=(o.mx-o.r)*Math.min(1,dt*7);cx.strokeStyle=rgba(o.c,Math.min(1,o.life*1.6));cx.lineWidth=4;cx.beginPath();cx.ellipse(o.x,o.y,o.r,o.r*.34,0,0,7);cx.stroke()}
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life-=dt;if(p.life<=0){parts.splice(i,1);continue}
     p.vy+=620*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.y>hitY+30){p.y=hitY+30;p.vy*=-.3}
-    blob(p.x,p.y,p.s*(.6+p.life/p.max),p.c,Math.min(1,p.life*1.6))}
+    blob(p.x,p.y,p.s*(.6+p.life/p.max),p.c,Math.min(.55,p.life*1.0))}
   cx.globalCompositeOperation='source-over'}
 function drawHud(t){
   if(state==='menu'||state==='home'||advHW)return;
