@@ -287,7 +287,6 @@ let shake=0,redFlash=0,flashC=[170,80,255],flashA=0,comboPop=0,ambT=0;
 function burst(n,k){const x=keyCx(n),c=ncol(n),cnt=Math.round(34*k);
   for(let i=0;i<cnt;i++){const a=-Math.PI*(.08+.84*Math.random()),v=140+Math.random()*460*k;
     parts.push({x,y:hitY,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.6+Math.random()*.7,max:1.3,s:5+Math.random()*10,c:Math.random()<.22?WHT:c})}
-  rings.push({x,y:hitY,r:6,mx:wk*2.4*k,life:.55,c});if(k>.8)rings.push({x,y:hitY,r:2,mx:wk*3.6,life:.8,c:lite(c,.5)});
   flares.push({x,y:hitY,life:.5,c,k});flashC=c;flashA=Math.max(flashA,.22*k)}
 function popText(n,t){pops.push({x:keyCx(n),y:hitY-30,t,life:1,c:ncol(n)})}
 function spawnTrail(n){trails.push({n,a:0,hold:true})}
@@ -437,7 +436,7 @@ function drawHud(t){
   cx.fillStyle='#fff';cx.shadowColor='#8fc4ff';cx.shadowBlur=12;cx.font='900 '+Math.round(r*.82)+'px "Avenir Next",system-ui,sans-serif';cx.fillText(String(combo),0,r*.14);
   cx.restore();
   /* score box with five stars, right */
-  const w=Math.max(124,Math.min(210,W*.18)),h=w*.52,sx=W-w-Math.max(16,W*.02),sy=H*.27;
+  const w=Math.max(124,Math.min(210,W*.18)),h=w*.52,sx=W-w-Math.max(16,W*.02),sy=Math.max(64,H*.085);
   cx.save();cx.shadowColor='#ff2bb8';cx.shadowBlur=20;cx.fillStyle='rgba(12,6,44,.9)';rr(sx,sy,w,h,14);cx.fill();
   const bg=cx.createLinearGradient(sx,sy,sx+w,sy+h);bg.addColorStop(0,'#ff2bb8');bg.addColorStop(1,'#7a5cff');cx.lineWidth=3;cx.strokeStyle=bg;rr(sx,sy,w,h,14);cx.stroke();cx.shadowBlur=0;
   cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#fff';cx.font='900 '+Math.round(h*.42)+'px "Avenir Next",system-ui,sans-serif';cx.fillText(String(score),sx+w/2,sy+h*.37);
@@ -485,7 +484,7 @@ function noteOn(n,v,src){
   if(advHW){advNote(n);return}
   if(state!=='play')return;
   if(song&&si<song.length){
-    if(n===song[si]){combo++;const mult=1+Math.min(3,Math.floor(combo/5));score+=100*mult;comboPop=1;burst(n,1);popText(n,'+'+100*mult);si++;syncLearn();if(si>=song.length)setTimeout(finish,450)}
+    if(n===song[si]){combo++;const mult=1+Math.min(3,Math.floor(combo/5));score+=100*mult;comboPop=1;burst(n,1);si++;syncLearn();if(si>=song.length)setTimeout(finish,450)}
     else{miss++;combo=0;shake=.28;redFlash=.55;wrongK[n]=.6}
   }else if(!song)burst(n,.55)}
 function noteOff(n){held.delete(n);stopSnd(n)}
