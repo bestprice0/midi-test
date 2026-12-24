@@ -26,15 +26,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05010f;color:#fff;fon
 #home .card{width:min(640px,88vw);padding:36px 24px;font-size:clamp(22px,4.6vw,42px)}
 #advmap{justify-content:flex-start;gap:12px;padding:max(14px,3vh) 20px 30vh;overflow-y:auto;touch-action:pan-y;background:linear-gradient(rgba(5,2,15,.9) calc(100% - 36vh),rgba(5,2,15,0) calc(100% - 30vh))}
 #advmap h1{font-size:clamp(26px,5vw,56px);margin:0 0 6px}
-#advhome{padding-bottom:30vh}
-#advhome .card{width:min(640px,88vw);padding:36px 24px;font-size:clamp(22px,4.6vw,42px)}
+#advhome,#advwho{padding-bottom:30vh}
+#advwho .card,#advhome .card{width:min(640px,88vw);padding:36px 24px;font-size:clamp(22px,4.6vw,42px)}
 #binBack{flex:none;width:min(240px,60vw);padding:12px 20px;font-size:clamp(16px,2.6vw,24px)}
-.stg:not(.q) img{width:78%}
 .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;width:min(94vw,760px)}
 @media(orientation:portrait){.grid{grid-template-columns:repeat(3,1fr);width:min(94vw,calc((70vh - 130px)/4*3 + 28px))}}
 .stg{position:relative;aspect-ratio:1;border:0;border-radius:18px;color:#fff;font:inherit;background:linear-gradient(135deg,rgb(40,10,90),rgb(10,4,40));box-shadow:0 0 0 2px var(--c),0 0 18px var(--c);display:flex;align-items:center;justify-content:center}
 .stg:active{transform:scale(.95)}
-.stg img{width:66%;filter:drop-shadow(0 0 8px rgba(255,255,255,.3))}
+.stg img{position:absolute;left:12%;top:12%;width:76%;height:76%;object-fit:contain;filter:drop-shadow(0 0 8px rgba(255,255,255,.3))}
 .stg.q img{filter:brightness(0);opacity:.5}
 .stg.lock{opacity:.3;pointer-events:none}.stg.lock img{filter:brightness(0);opacity:.2}
 .stg b{position:absolute;left:11px;top:7px;font-size:16px;opacity:.9}
@@ -75,6 +74,12 @@ summary{font-weight:700;cursor:pointer}
   <button class="card" style="--c:#12e8d0" id="goSongs"><i>★</i>Learn by Music</button>
 </div>
 
+<div class="ov" id="advwho">
+  <button class="card" style="--c:#4aa3ff" id="whoHavoc">Havoc</button>
+  <button class="card" style="--c:#ff4fb8" id="whoHaven">Haven</button>
+  <button class="card" style="--c:#ffd23a" id="whoBoth">Both</button>
+</div>
+
 <div class="ov" id="advhome">
   <button class="card" style="--c:#12e8d0" id="advBinder">Pok&eacute;mon Binder</button>
   <button class="card" style="--c:#ffd23a" id="advStart">Start Game</button>
@@ -82,7 +87,7 @@ summary{font-weight:700;cursor:pointer}
 
 <div class="ov" id="advmap">
   <button class="card" style="--c:#ffd23a" id="binBack">&#9664; Back</button>
-  <h1 class="neon">Pok&eacute;mon Binder</h1>
+  <h1 class="neon" id="binTitle">Pok&eacute;mon Binder</h1>
   <div id="binCount" style="font-weight:900;font-size:clamp(16px,2.6vw,26px);opacity:.9"></div>
   <div class="grid" id="stages"></div>
 </div>
@@ -467,7 +472,7 @@ function syncLearn(){if(advHW)setLearn(advTarget(),advSteady());else setLearn(so
 
 /* ---------- screens ---------- */
 const menu=$('menu'),doneEl=$('done'),back=$('back');
-function show(s){state=s;menu.classList.toggle('on',s==='menu');doneEl.classList.toggle('on',s==='done');$('home').classList.toggle('on',s==='home');$('advmap').classList.toggle('on',s==='adv');$('advhome').classList.toggle('on',s==='advhome');back.classList.toggle('on',s!=='home');if(s!=='advplay')$('advnext').classList.remove('on')}
+function show(s){state=s;menu.classList.toggle('on',s==='menu');doneEl.classList.toggle('on',s==='done');$('home').classList.toggle('on',s==='home');$('advmap').classList.toggle('on',s==='adv');$('advhome').classList.toggle('on',s==='advhome');$('advwho').classList.toggle('on',s==='advwho');back.classList.toggle('on',s!=='home');if(s!=='advplay')$('advnext').classList.remove('on')}
 function startSong(k){songKey=k;song=SONGDEF[k]?SONGDEF[k].n:null;si=0;view=0;score=0;combo=0;miss=0;trails.length=0;show('play');syncLearn()}
 function toMenu(){song=null;si=0;view=0;syncLearn();held.forEach(n=>stopSnd(n));held.clear();show('menu')}
 function finish(){const st=miss===0?3:miss<=3?2:1;$('dScore').textContent=score;$('dStars').textContent='★'.repeat(st)+'☆'.repeat(3-st);syncLearn();
@@ -499,31 +504,50 @@ addEventListener('keydown',e=>{const i=KM.indexOf(e.key.toLowerCase());if(i<0||e
 addEventListener('keyup',e=>{const n=down[e.key];if(n!=null){noteOff(n);delete down[e.key]}});
 
 /* ================= ADVENTURE: the flute cave ================= */
-const HAND=[60,62,64,65,67];                       /* C D E F G: one hand, one finger per key, never moves */
-const STAGES=[
-  {n:[60,62,60],mon:41},{n:[62,60,60,62],mon:74},{n:[60,60,62,62],mon:50},
-  {n:[60,62,64,62],mon:27},{n:[64,62,60,62,64],mon:52},{n:[60,64,62,64,60],mon:25},
-  {n:[64,65,64,62],mon:133},{n:[65,64,62,60,64],mon:39},{n:[60,62,64,65,64,62],mon:35},
-  {n:[60,64,67,64],mon:54},{n:[67,65,64,62,60],mon:58},{n:[60,64,67,65,64,62,60],mon:95}];
-/* the rest of the catalog: every other Pokémon, each with its own tune (made up the same way every time, a little longer as you go) */
+const HAND=[60,62,64,65,67,69];                    /* C D E F G (A only for a few songs): one hand, one finger per key, never moves */
+let STAGES=[];                                      /* the road for this player (Havoc, Haven or both) */
+const HANDT=[[60,62,60],[62,60,60,62],[60,60,62,62],[60,62,64,62],[64,62,60,62,64],[60,64,62,64,60],[64,65,64,62],[65,64,62,60,64],[60,62,64,65,64,62],[60,64,67,64],[67,65,64,62,60],[60,64,67,65,64,62,60]];
 const MORE=[[0,"Bulbasaur"],[1,"Ivysaur"],[2,"Venusaur"],[3,"Charmander"],[4,"Charmeleon"],[5,"Charizard"],[6,"Squirtle"],[7,"Wartortle"],[8,"Blastoise"],[9,"Butterfree"],[10,"Beedrill"],[11,"Pidgey"],[12,"Pidgeot"],[13,"Raticate"],[14,"Ekans"],[15,"Arbok"],[17,"Raichu"],[20,"Clefable"],[21,"Vulpix"],[22,"Ninetales"],[24,"Wigglytuff"],[26,"Golbat"],[27,"Oddish"],[28,"Gloom"],[32,"Golduck"],[34,"Arcanine"],[35,"Poliwag"],[36,"Abra"],[37,"Kadabra"],[38,"Alakazam"],[39,"Machop"],[40,"Machoke"],[41,"Machamp"],[42,"Tentacool"],[44,"Ponyta"],[45,"Rapidash"],[46,"Slowpoke"],[47,"Magnemite"],[48,"Farfetch'd"],[49,"Seel"],[50,"Gastly"],[51,"Haunter"],[52,"Gengar"],[54,"Krabby"],[55,"Voltorb"],[56,"Exeggcute"],[57,"Cubone"],[58,"Chansey"],[59,"Kangaskhan"],[60,"Horsea"],[61,"Goldeen"],[62,"Staryu"],[63,"Scyther"],[64,"Jynx"],[65,"Electabuzz"],[66,"Magmar"],[67,"Pinsir"],[68,"Magikarp"],[69,"Gyarados"],[70,"Lapras"],[71,"Ditto"],[73,"Vaporeon"],[74,"Jolteon"],[75,"Flareon"],[76,"Porygon"],[77,"Omanyte"],[78,"Aerodactyl"],[79,"Snorlax"],[80,"Articuno"],[81,"Zapdos"],[82,"Moltres"],[83,"Dratini"],[84,"Dragonair"],[85,"Dragonite"],[86,"Mewtwo"],[87,"Mew"],[88,"Chikorita"],[89,"Cyndaquil"],[90,"Totodile"],[91,"Togepi"],[92,"Espeon"],[93,"Umbreon"],[94,"Lugia"],[95,"Celebi"],[96,"Torchic"],[97,"Mudkip"],[98,"Gardevoir"],[99,"Lucario"],[100,"Caterpie"],[101,"Metapod"],[102,"Weedle"],[103,"Kakuna"],[104,"Pidgeotto"],[105,"Rattata"],[106,"Spearow"],[107,"Fearow"],[108,"Sandslash"],[109,"Nidoran F"],[110,"Nidorina"],[111,"Nidoqueen"],[112,"Nidoran M"],[113,"Nidorino"],[114,"Nidoking"],[115,"Vileplume"],[116,"Paras"],[117,"Parasect"],[118,"Venonat"],[119,"Venomoth"],[120,"Dugtrio"],[121,"Persian"],[122,"Mankey"],[123,"Primeape"],[124,"Poliwhirl"],[125,"Poliwrath"],[126,"Bellsprout"],[127,"Weepinbell"],[128,"Victreebel"],[129,"Tentacruel"],[130,"Graveler"],[131,"Golem"],[132,"Slowbro"],[133,"Magneton"],[134,"Doduo"],[135,"Dodrio"],[136,"Dewgong"],[137,"Grimer"],[138,"Muk"],[139,"Shellder"],[140,"Cloyster"],[141,"Drowzee"],[142,"Hypno"],[143,"Kingler"],[144,"Electrode"],[145,"Exeggutor"],[146,"Marowak"],[147,"Hitmonlee"],[148,"Hitmonchan"],[149,"Lickitung"],[150,"Koffing"],[151,"Weezing"],[152,"Rhyhorn"],[153,"Rhydon"],[154,"Tangela"],[155,"Seadra"],[156,"Seaking"],[157,"Starmie"],[158,"Mr. Mime"],[159,"Tauros"],[160,"Omastar"],[161,"Kabuto"],[162,"Kabutops"],[163,"Bayleef"],[164,"Meganium"],[165,"Quilava"],[166,"Typhlosion"],[167,"Croconaw"],[168,"Feraligatr"],[169,"Sentret"],[170,"Hoothoot"],[171,"Pichu"],[172,"Mareep"],[173,"Ampharos"],[174,"Bellossom"],[175,"Azumarill"],[176,"Sudowoodo"],[177,"Hoppip"],[178,"Sunkern"],[179,"Wooper"],[180,"Misdreavus"],[181,"Scizor"],[182,"Heracross"],[183,"Sneasel"],[184,"Teddiursa"],[185,"Delibird"],[186,"Skarmory"],[187,"Houndoom"],[188,"Kingdra"],[189,"Porygon2"],[190,"Raikou"],[191,"Entei"],[192,"Suicune"],[193,"Tyranitar"],[194,"Ho-Oh"],[195,"Treecko"],[196,"Grovyle"],[197,"Sceptile"],[198,"Sylveon"],[199,"Togekiss"]];
-(function(){const HD=[60,62,64,65,67];
-  MORE.forEach((m,q)=>{const R=rngf(900+q*7),len=Math.min(9,5+Math.floor(q/32));let t;
-    for(let tries=0;tries<50;tries++){let p=Math.floor(R()*5);t=[HD[p]];
-      while(t.length<len){const d=[-2,-1,1,2][Math.floor(R()*4)];let np=p+d;if(np<0||np>4)np=p-d;if(np<0||np>4)continue;
-        if(t.length>=2&&t[t.length-1]===HD[np]&&t[t.length-2]===HD[np])continue;p=np;t.push(HD[p])}
-      if(new Set(t).size>=3)break}
-    STAGES.push({n:t,mon:'c'+m[0],name:m[1]})})})();
-STAGES.forEach((s,i)=>s.k=i<3?2:i<6?3:i<9?4:5);
-let CAUGHT=[];try{CAUGHT=JSON.parse(localStorage.getItem('fc-caught')||'[]')||[]}catch(e){}
-function saveCaught(){try{localStorage.setItem('fc-caught',JSON.stringify(CAUGHT))}catch(e){}}
+const PMON=[41,74,50,27,52,25,133,39,35,54,58,95].concat(MORE.map(m=>'c'+m[0]));          /* Pokémon (Havoc) */
+const HMON=[0,13,1,14,2,15,3,16,4,17,5,18,6,19,7,8,9,10,11,12,20,21,22,23].map(i=>'h'+i);      /* ponies and Disney (Haven) */
+/* real tunes, first lines only: notes, gap to the next note (in beats) and beat length (ms) */
+const SONGS=[
+  {n:[64,62,60,62,64,64,64],d:[1,1,1,1,1,1,2],u:430},                /* Mary Had a Little Lamb */
+  {n:[64,62,60,64,62,60],d:[1,1,2,1,1,2],u:380},                     /* Hot Cross Buns */
+  {n:[60,62,64,60,60,62,64,60],d:[1,1,1,1,1,1,1,2],u:400},           /* Frère Jacques */
+  {n:[64,64,64,60,64,67],d:[1,2,2,1,2,3],u:190},                     /* Super Mario */
+  {n:[64,64,65,67,67,65,64,62],d:[1,1,1,1,1,1,1,2],u:420},           /* Ode to Joy */
+  {n:[60,60,67,67,69,69,67],d:[1,1,1,1,1,1,2],u:430},                /* Twinkle Twinkle */
+  {n:[64,64,64,64,64,64,64,67,60],d:[1,1,2,1,1,2,1,1,2],u:300},      /* Jingle Bells */
+  {n:[67,69,67,65,64,65,67],d:[1.5,.5,1,1,1,1,2],u:430}];            /* London Bridge */
+function mkTune(lv){
+  if(lv>=4&&lv%5===4){const g=SONGS[Math.floor(lv/5)%SONGS.length];return{n:g.n,d:g.d,u:g.u,song:true}}
+  if(lv<12)return{n:HANDT[lv]};
+  const R=rngf(900+lv*7),len=Math.min(9,5+Math.floor((lv-12)/32)),HD=[60,62,64,65,67];let t;
+  for(let tries=0;tries<50;tries++){let p=Math.floor(R()*5);t=[HD[p]];
+    while(t.length<len){const d=[-2,-1,1,2][Math.floor(R()*4)];let np=p+d;if(np<0||np>4)np=p-d;if(np<0||np>4)continue;
+      if(t.length>=2&&t[t.length-1]===HD[np]&&t[t.length-2]===HD[np])continue;p=np;t.push(HD[p])}
+    if(new Set(t).size>=3)break}
+  return{n:t}}
+let ADVMODE='havoc';
+function buildSeq(mode){
+  ADVMODE=mode;{const nm=mode==='havoc'?'Pok\u00e9mon Binder':'Binder';$('advBinder').textContent=nm;$('binTitle').textContent=nm}
+  const P=PMON.map((m,i)=>({cat:'p',id:i,mon:m})),H=HMON.map((m,i)=>({cat:'h',id:i,mon:m}));let refs;
+  if(mode==='havoc')refs=P;else if(mode==='haven')refs=H;
+  else{refs=[];for(let i=0;i<P.length;i++){refs.push(P[i]);if(H[i])refs.push(H[i])}}   /* one Pokémon, one pony or Disney, one Pokémon... */
+  STAGES=refs.map((r,lv)=>{const t=mkTune(lv),need=Math.max.apply(null,t.n.map(x=>HAND.indexOf(x)))+1;
+    const base=lv<3?2:lv<6?3:lv<9?4:5;r=Object.assign({},r,t);r.k=t.song?Math.max(need,3):Math.max(need,base);return r})}
+buildSeq('havoc');
+let CAUGHT=[],CAUGHTH=[];try{CAUGHT=JSON.parse(localStorage.getItem('fc-caught')||'[]')||[];CAUGHTH=JSON.parse(localStorage.getItem('fc-caught-h')||'[]')||[]}catch(e){}
+function saveCaught(){try{localStorage.setItem('fc-caught',JSON.stringify(CAUGHT));localStorage.setItem('fc-caught-h',JSON.stringify(CAUGHTH))}catch(e){}}
+function isCaught(st){return(st.cat==='p'?CAUGHT:CAUGHTH).includes(st.id)}
 const A={di:-1,i:0,phase:'',round:0,pos:0,miss:0,stall:0,hint:false,lit:null,ct:0,tm:[],notes:[],cele:false,heart:[0,0,0]};
-const MON={};function monSrc(k){return 'assets/mon/'+k+(typeof k==='number'?'.png':'.webp')}
+const MON={};function monSrc(k){return typeof k==='number'?'assets/mon/'+k+'.png':(k[0]==='h'?'assets/hv/'+k+'.webp':'assets/mon/'+k+'.webp')}
 function getMon(k){if(!MON[k]){const im=new Image();im.src=monSrc(k);MON[k]=im}return MON[k]}
-STAGES.slice(0,12).forEach(s=>getMon(s.mon));
+PMON.slice(0,12).forEach(getMon);
 
 /* which keys are in play: the first k of the five (the map shows all five) */
-function advKeys(){return state==='advplay'?HAND.slice(0,STAGES[A.i].k):HAND}
+function advKeys(){return state==='advplay'?HAND.slice(0,STAGES[A.i].k):HAND.slice(0,5)}
 function advTarget(){
   if(state!=='advplay')return null;
   if(A.phase==='listen')return A.lit;
@@ -559,9 +583,10 @@ function demo(done){
   A.phase='listen';A.lit=null;syncLearn();
   const tune=STAGES[A.i].n;let t=700;
   tune.forEach((n,idx)=>{
+    const st=STAGES[A.i],step=st.d?st.d[idx]*st.u:780,hold=st.d?Math.min(step*.85,520):520;
     later(t,()=>{A.lit=n;A.di=idx;fluteOn(n,100);syncLearn();spawnNote(n)});
-    later(t+520,()=>{stopSnd(n);A.lit=null;A.di=-1;syncLearn()});
-    t+=780});
+    later(t+hold,()=>{stopSnd(n);A.lit=null;A.di=-1;syncLearn()});
+    t+=step});
   later(t+300,done)}
 function startTurn(){A.phase='play';A.pos=0;A.miss=0;A.stall=0;A.hint=false;ding();syncLearn()}
 function advNote(n){
@@ -584,7 +609,7 @@ function roundDone(){
 function catchIt(){
   A.phase='catch';A.ct=0;A.cele=true;syncLearn();$('advnext').classList.remove('on');
   fanfare();later(2900,()=>{popSnd();for(let k=0;k<8;k++)later(k*90,()=>burst(HAND[k%HAND.length],1.2))});
-  if(!CAUGHT.includes(A.i)){CAUGHT.push(A.i);saveCaught()}
+  {const st=STAGES[A.i];if(!isCaught(st)){(st.cat==='p'?CAUGHT:CAUGHTH).push(st.id);saveCaught()}}
   later(3700,()=>{A.phase='caught';$('advnext').classList.add('on')})}
 function spawnNote(n){const c=ncol(n),hx=keyCx(64);A.notes.push({x:hx+(Math.random()-.5)*30,y:H*.4,vy:-40-Math.random()*30,vx:(Math.random()-.5)*30,life:1.6,c,g:Math.random()<.5?'♪':'♫'})}
 
@@ -592,13 +617,13 @@ function spawnNote(n){const c=ncol(n),hx=keyCx(64);A.notes.push({x:hx+(Math.rand
 function renderMap(){
   const g=$('stages');g.innerHTML='';
   STAGES.forEach((s,i)=>{
-    const got=CAUGHT.includes(i),b=document.createElement('div');
+    const got=isCaught(s),b=document.createElement('div');
     b.className='stg'+(got?'':' q');
     const col=got?'#ffd23a':'#475569';b.style.setProperty('--c',col);
     b.innerHTML='<b>'+(i+1)+'</b><img loading="lazy" src="'+monSrc(s.mon)+'" alt="">';
     g.appendChild(b)});
-  $('binCount').textContent=CAUGHT.length+' / '+STAGES.length}
-function nextStage(){for(let i=0;i<STAGES.length;i++)if(!CAUGHT.includes(i))return i;return -1}
+  $('binCount').textContent=STAGES.filter(isCaught).length+' / '+STAGES.length}
+function nextStage(){for(let i=0;i<STAGES.length;i++)if(!isCaught(STAGES[i]))return i;return -1}
 
 /* ---------- pixel scene ---------- */
 let PXS=null,PXC=null,PX=null,PXc=null,LW=0,LH=0,PS=5,CLIFF=0;
@@ -810,7 +835,8 @@ function bloom(k){
   cx.globalAlpha=.7*k;cx.drawImage(b.c,0,0,cv.width,cv.height);cx.globalAlpha=.8*k;cx.drawImage(c2.c,0,0,cv.width,cv.height);cx.globalAlpha=.9*k;cx.drawImage(d.c,0,0,cv.width,cv.height);cx.restore()}
 
 /* ---------- the two games ---------- */
-$('goAdv').onclick=()=>{unlock();if(!midi)connect();advHW=true;show('advhome');syncLearn()};
+$('goAdv').onclick=()=>{unlock();if(!midi)connect();advHW=true;show('advwho');syncLearn()};
+[['whoHavoc','havoc'],['whoHaven','haven'],['whoBoth','both']].forEach(w=>$(w[0]).onclick=()=>{buildSeq(w[1]);show('advhome');syncLearn()});
 $('advBinder').onclick=()=>{renderMap();show('adv');syncLearn()};
 $('binBack').onclick=()=>{show('advhome');syncLearn()};
 $('advStart').onclick=()=>{unlock();if(!midi)connect();const n=nextStage();if(n<0){renderMap();show('adv')}else startStage(n);syncLearn()};
@@ -819,7 +845,8 @@ $('advnext').onclick=()=>{const n=A.i+1;$('advnext').classList.remove('on');if(n
 function goBack(){
   if(state==='advplay'){clearA();show('advhome');syncLearn()}
   else if(state==='adv'){show('advhome');syncLearn()}
-  else if(state==='advhome'){advHW=false;show('home');syncLearn()}
+  else if(state==='advhome'){show('advwho');syncLearn()}
+  else if(state==='advwho'){advHW=false;show('home');syncLearn()}
   else if(state==='menu'){show('home')}
   else toMenu()}
 
