@@ -505,7 +505,7 @@ function advKeys(){return state==='advplay'?HAND.slice(0,STAGES[A.i].k):HAND}
 function advTarget(){
   if(state!=='advplay')return null;
   if(A.phase==='listen')return A.lit;
-  if(A.phase==='play'){const tune=STAGES[A.i].n;if(A.round===0||A.hint)return tune[A.pos]}
+  if(A.phase==='play'){const tune=STAGES[A.i].n;return tune[A.pos]}
   return null}
 function advSteady(){return state==='advplay'&&A.phase==='listen'}
 function curTarget(){if(advHW){const t=advTarget();return t==null?-1:t}return song&&si<song.length?song[si]:-1}
