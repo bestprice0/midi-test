@@ -14,7 +14,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05010f;color:#fff;fon
   background:linear-gradient(90deg,#ff2bb8,#a24bff,#2b6bff,#12e8d0,#18ff5a,#ff8a00,#ff2a3d,#ff2bb8);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
   animation:hs 5s linear infinite;filter:drop-shadow(0 0 14px rgba(160,90,255,.8))}
 @keyframes hs{to{background-position:300% 0}}
-#menu h1{font-size:clamp(30px,6.5vw,76px);margin:0 0 6px}
+#menu{justify-content:flex-start;gap:10px;padding:max(14px,3vh) 20px 30vh;overflow-y:auto;touch-action:pan-y}
+#menu h1{font-size:clamp(26px,5vw,60px);margin:0 0 4px}
+#menu .card{padding:13px 24px;font-size:clamp(15px,2.6vw,24px);flex:none}
 .card{position:relative;width:min(560px,86vw);padding:20px 24px;border-radius:20px;border:0;color:#fff;font:inherit;font-weight:900;font-size:clamp(17px,3.2vw,28px);letter-spacing:.1em;text-transform:uppercase;
   background:linear-gradient(135deg,rgba(40,10,90,.82),rgba(10,4,40,.82));cursor:pointer;
   box-shadow:0 0 0 2px var(--c),0 0 26px var(--c),inset 0 0 30px rgba(255,255,255,.05);text-shadow:0 0 12px var(--c);transition:transform .12s}
@@ -55,6 +57,7 @@ summary{font-weight:700;cursor:pointer}
   <button class="card" style="--c:#ff8a00" data-song="twinkle"><i>✦</i>Twinkle Twinkle</button>
   <button class="card" style="--c:#a24bff" data-song="potter"><i>⚡</i>Harry Potter Theme</button>
   <button class="card" style="--c:#ff2a3d" data-song="mario"><i>★</i>Super Mario Theme</button>
+  <button class="card" style="--c:#2b6bff" data-song="chopsticks"><i>✦</i>Chopsticks</button>
 </div>
 
 <button id="back">✕</button>
@@ -140,13 +143,13 @@ let midi=null;const logLines=[];let nMsg=0;
 const HDR=[0xF0,0x05,0x30,0x7F,0x7F,0x20,0x00];
 const hex=b=>b.map(x=>x.toString(16).padStart(2,'0')).join(' ').toUpperCase();
 const enc=v=>[v>>7,v&127];
-let sendQ=[],sending=false,ledPort='';
+let sendQ=[],sending=false,ledPort='',portSeen=false;
 function lightPort(){return midi?([...midi.outputs.values()].find(p=>/partykey/i.test(p.name))||null):null}
 function qsend(bytes,label){sendQ.push([bytes,label]);if(!sending){sending=true;pump()}}
 function pump(){const it=sendQ.shift();if(!it){sending=false;return}
   const p=lightPort();let r='no PartyKeys port';
   if(p){try{p.send(it[0]);r='sent'}catch(e){r='ERROR '+e.message}}
-  log('→ '+it[1]+' ['+r+']  '+hex(it[0]).slice(0,60));setTimeout(pump,12)}
+  log('→ '+it[1]+' ['+r+']  '+hex(it[0]).slice(0,60));setTimeout(pump,20)}
 function msgRGB(groups){const m=[...HDR,0x15,groups.length];groups.forEach(g=>m.push(...enc(g.rgb[0]),...enc(g.rgb[1]),...enc(g.rgb[2]),g.keys.length,...g.keys));m.push(0xF7);return m}
 function enterLed(){qsend([...HDR,0x0F,0x01,0xF7],'LED mode on')}
 
@@ -161,8 +164,8 @@ function hwApply(want,force){
   Object.keys(want).forEach(k=>{const n=+k;if(n<48||n>83)return;const c=want[k],s=c.join(',');if(!force&&hw[n]===s)return;hw[n]=s;(by[s]=by[s]||{rgb:c,keys:[]}).keys.push(n-48)});
   Object.values(by).forEach(g=>{for(let i=0;i<g.keys.length;i+=6){const ks=g.keys.slice(i,i+6);qsend(msgRGB([{rgb:g.rgb,keys:ks}]),'keys '+ks.join(','))}})}
 function wantFor(cur,on){const w={};for(let n=48;n<84;n++)w[n]=keyRGB(n,false);if(cur!=null)w[cur]=on?keyRGB(cur,true):[0,0,0];return w}
-let blinkT=0,resyncT=0,bCur=null,blinkOn=true;
-function stopBlink(){clearInterval(blinkT);clearInterval(resyncT);blinkT=0;resyncT=0}
+let blinkT=0,bCur=null,blinkOn=true;
+function stopBlink(){clearInterval(blinkT);blinkT=0}
 function setLearn(cur){
   const same=cur!=null&&cur===bCur;
   stopBlink();bCur=(cur!=null&&cur>=48&&cur<84)?cur:null;blinkOn=true;
@@ -170,10 +173,15 @@ function setLearn(cur){
   if(same){hwApply(wantFor(bCur,false));const c=bCur;setTimeout(()=>{if(bCur===c){blinkOn=true;hwApply(wantFor(c,true))}},170)}
   else hwApply(wantFor(bCur,true));
   if(bCur!=null)blinkT=setInterval(()=>{blinkOn=!blinkOn;hwApply(wantFor(bCur,blinkOn))},350);
-  resyncT=setInterval(()=>hwApply(wantFor(bCur,blinkOn),true),6000)}
+}
+/* self-repair: every 5 s every key is sent again, and every 15 s the keyboard is told again that it is in light mode */
+let rsN=0;
+setInterval(()=>{if(!lightPort())return;rsN++;if(rsN%3===0)enterLed();hwApply(wantFor(bCur,blinkOn),true)},5000);
+function relight(){if(!lightPort())return;enterLed();for(const k in hw)delete hw[k];syncLearn()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)relight()});
 $('lSweep').onclick=()=>{stopBlink();for(let i=0;i<36;i++)setTimeout(()=>hwApply(wantFor(48+i,true)),i*220);setTimeout(()=>syncLearn(),36*220+300)};
 $('lOff').onclick=()=>{stopBlink();const w={};for(let n=48;n<84;n++)w[n]=[0,0,0];hwApply(w,true)};
-$('lMode').onclick=()=>{enterLed();for(const k in hw)delete hw[k];syncLearn()};
+$('lMode').onclick=()=>relight();
 
 /* ---------- MIDI in ---------- */
 function log(t){logLines.unshift(t);logLines.length=Math.min(logLines.length,14);$('log').textContent=logLines.join('\n');$('cnt').textContent='('+nMsg+' messages in)'}
@@ -186,7 +194,8 @@ function scan(){if(!midi)return;const ins=[...midi.inputs.values()],lp=lightPort
   setC('dev',ins.length>0,ins.length?ins.map(i=>i.name+(i.manufacturer?' ('+i.manufacturer+')':'')).join(', '):'None yet. Turn the keyboard on, make sure it is paired, then tap Connect again.');
   setC('out',!!lp,lp?lp.name:'No port named PartyKeys. Outputs: '+([...midi.outputs.values()].map(o=>o.name).join(', ')||'none'));
   $('lInfo').textContent=lp?'Light port ready: '+lp.name+'. Lights are slow to react (about a fifth of a second).':'No PartyKeys output found, so lights cannot be sent.';
-  if(lp&&ledPort!==lp.id){ledPort=lp.id;enterLed();for(const k in hw)delete hw[k];syncLearn()}
+  if(lp&&(!portSeen||ledPort!==lp.id)){ledPort=lp.id;relight()}
+  portSeen=!!lp;
   refreshGear()}
 async function connect(){
   if(!navigator.requestMIDIAccess){return}
@@ -202,7 +211,8 @@ const LO=48,HI=84;                       /* the 36 keys of the real keyboard */
 const SONGDEF={mary:{n:[64,62,60,62,64,64,64,62,62,62,64,67,67,64,62,60,62,64,64,64,64,62,62,64,62,60]},
                twinkle:{n:[60,60,67,67,69,69,67,65,65,64,64,62,62,60]},
                potter:{n:[59,64,67,66,64,71,69,66,64,67,66,63,65,59]},
-               mario:{n:[76,76,76,72,76,79,67, 72,67,64,69,71,70,69,67,76,79,81,77,79,76,72,74,71, 72,67,64,69,71,70,69,67,76,79,81,77,79,76,72,74,71]}};
+               mario:{n:[76,76,76,72,76,79,67, 72,67,64,69,71,70,69,67,76,79,81,77,79,76,72,74,71, 72,67,64,69,71,70,69,67,76,79,81,77,79,76,72,74,71]},
+               chopsticks:{n:[65,67,65,67,65,67,64,67,64,67,64,67,62,71,62,71,62,71,60,72,60,72,62,71,64,69,62,71,65,67,65,67,65,67,64,67,64,67,64,67,62,71,62,71,62,71,64,69,62,71,60,72,65,67,60,72]}};
 /* seven bold colors, one per note name; sharps are white */
 const SC={0:[40,255,90],2:[255,50,70],4:[50,120,255],5:[255,140,20],7:[255,60,190],9:[170,80,255],11:[20,235,210]};
 const WHT=[255,255,255];
