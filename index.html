@@ -150,6 +150,8 @@ function lightKeys(list){const v=list.filter(x=>x.note>=48&&x.note<=83);if(!v.le
 const GREEN=[0,255,0],BLUE=[0,70,200],BLACK=[0,0,0];
 let blinkT=0,blinkOn=true,bCur=null,bNxt=null;
 function stopBlink(){clearInterval(blinkT);blinkT=0}
+const touched=new Set();
+function blackChunks(keys){for(let i=0;i<keys.length;i+=6)qsend(msgRGB([{rgb:BLACK,keys:keys.slice(i,i+6)}]),'black '+keys.slice(i,i+6).join(','))}
 function learnFrame(on){
   if(!lightPort()){stopBlink();return}
   const L=[];
@@ -158,21 +160,26 @@ function learnFrame(on){
     if(proto()==='rgb')L.push({note:bCur,rgb:on?GREEN:BLACK,slot:8});
     else if(on)L.push({note:bCur,rgb:GREEN,slot:8});
   }
-  if(proto()!=='rgb'&&!on)lightsOff();
+  if(proto()==='rgb'){
+    /* every key lit earlier is switched off again in the same message, so no old green can stay behind */
+    const act=new Set(L.map(x=>x.note));
+    L.forEach(x=>touched.add(x.note));
+    touched.forEach(n=>{if(!act.has(n)&&n>=48&&n<=83)L.push({note:n,rgb:BLACK,slot:0})});
+  }else if(!on)lightsOff();
   lightKeys(L)}
 function setLearn(cur,nxt){
   stopBlink();
   if(!lightPort())return;
   if(!$('lLearn').checked){cur=null;nxt=null}
   const sig=si+'|'+cur+'|'+nxt+'|'+proto();if(sig===lastSig)return;lastSig=sig;
-  bCur=cur;bNxt=nxt;lightsOff();
+  bCur=cur;bNxt=nxt;lightsOff();if(proto()==='rgb'){const all=[];for(let i=0;i<36;i++)all.push(i);blackChunks(all.filter(i=>i+48!==cur&&i+48!==nxt))}
   if(cur==null&&nxt==null)return;
   blinkOn=true;learnFrame(true);
   if(cur!=null)blinkT=setInterval(()=>{blinkOn=!blinkOn;learnFrame(blinkOn)},450)}
 function hue(i){const h=i/36*6,x=Math.round(255*(1-Math.abs(h%2-1))),c=255;const t=[[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][Math.floor(h)%6];return t}
 $('lOne').onclick=()=>{lastSig='';lightsOff();lightKeys([{note:60,rgb:[255,0,0],slot:1}]);setTimeout(()=>{lastSig='';lightsOff()},2000)};
 $('lSweep').onclick=()=>{lastSig='';for(let i=0;i<36;i++)setTimeout(()=>{lightsOff();lightKeys([{note:48+i,rgb:hue(i),slot:1+(i%12)}])},i*160);setTimeout(()=>lightsOff(),36*160+300)};
-$('lOff').onclick=()=>{lastSig='';lightsOff()};
+$('lOff').onclick=()=>{lastSig='';stopBlink();lightsOff();if(proto()==='rgb'){const all=[];for(let i=0;i<36;i++)all.push(i);blackChunks(all)}};
 $('lMode').onclick=()=>{lastSig='';enterLed()};
 $('lProto').onchange=()=>{lastSig='';lightsOff()};
 
