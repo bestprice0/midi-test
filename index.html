@@ -212,7 +212,7 @@ function beep(n,dur,v){if(!ac)return;try{ac.resume()}catch(e){}
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+.01);g.gain.exponentialRampToValueAtTime(a*.5+1e-4,t+.4);
   if(dur){g.gain.setTargetAtTime(0,t+dur,.05)}
   o.connect(g).connect(ac.destination);o.start(t);if(dur)o.stop(t+dur+.4);return{o,g}}
-function snd(n,v){if(!$('snd').checked)return;if(!ac)unlock();stopSnd(n);const x=((state==='play'&&!song)||state==='dj')?instOn(n,v):beep(n,0,v);if(x)voices[n]=x}
+function snd(n,v){if(!$('snd').checked)return;if(!ac)unlock();stopSnd(n);const x=(state==='play'||state==='dj')?instOn(n,v):beep(n,0,v);if(x)voices[n]=x}
 function stopSnd(n){const x=voices[n];if(!x||!ac)return;const t=ac.currentTime;if(x.off){x.off(t);delete voices[n];return}x.g.gain.cancelScheduledValues(t);x.g.gain.setTargetAtTime(0,t,.06);try{x.o.stop(t+.4)}catch(e){}delete voices[n]}
 $('btnSnd').onclick=()=>{unlock();beep(72,.25,110)};
 $('btnBeep').onclick=()=>{unlock();beep(69,.4,120);setTimeout(()=>sndState(),300)};
@@ -510,7 +510,7 @@ function syncLearn(){if(advHW)setLearn(advTarget(),advSteady());else setLearn(so
 
 /* ---------- screens ---------- */
 const menu=$('menu'),doneEl=$('done'),back=$('back');
-function show(s){state=s;menu.classList.toggle('on',s==='menu');doneEl.classList.toggle('on',s==='done');$('home').classList.toggle('on',s==='home');$('advmap').classList.toggle('on',s==='adv');$('advhome').classList.toggle('on',s==='advhome');$('advwho').classList.toggle('on',s==='advwho');back.classList.toggle('on',s!=='home');$('dj').classList.toggle('on',s==='dj');$('toneFree').classList.toggle('on',s==='play'&&!song);if(s!=='advplay')$('advnext').classList.remove('on')}
+function show(s){state=s;menu.classList.toggle('on',s==='menu');doneEl.classList.toggle('on',s==='done');$('home').classList.toggle('on',s==='home');$('advmap').classList.toggle('on',s==='adv');$('advhome').classList.toggle('on',s==='advhome');$('advwho').classList.toggle('on',s==='advwho');back.classList.toggle('on',s!=='home');$('dj').classList.toggle('on',s==='dj');$('toneFree').classList.toggle('on',s==='play');if(s!=='advplay')$('advnext').classList.remove('on')}
 function startSong(k){songKey=k;song=SONGDEF[k]?SONGDEF[k].n:null;si=0;view=0;score=0;combo=0;miss=0;trails.length=0;show('play');syncLearn()}
 function toMenu(){song=null;si=0;view=0;syncLearn();held.forEach(n=>stopSnd(n));held.clear();show('menu')}
 function finish(){const st=miss===0?3:miss<=3?2:1;$('dScore').textContent=score;$('dStars').textContent='★'.repeat(st)+'☆'.repeat(3-st);syncLearn();
